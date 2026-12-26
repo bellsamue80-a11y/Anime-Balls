@@ -17,7 +17,7 @@ const size=r=>r.mode==='2v2'?2:1;
 const stop=r=>{clearTimeout(r.timer);r.timer=null;};
 // Si el bloqueo te deja sin personajes suficientes, se habilitan los tuyos
 const allowed=(r,i)=>{const l=r.owned[i].filter(n=>!r.banned.includes(n));for(const n of r.owned[i]){if(l.length>=size(r))break;if(!l.includes(n))l.push(n);}return l;};
-const names=r=>r.p.map(x=>({name:users.get(x).name,avatar:users.get(x).avatar}));
+const names=r=>r.p.map(x=>({name:users.get(x).name,avatar:users.get(x).avatar,fx:users.get(x).fx}));
 const ask=r=>{stop(r);Object.assign(r,{phase:'ban',live:false,again:[false,false],bans:[undefined,undefined],owned:[['Goku'],['Goku']],prev:[[],[]],score:[0,0],banned:[]});
  r.p.forEach((id,you)=>io.to(id).emit('ban',{you,mode:r.mode,players:names(r),secs:BAN_SECONDS}));
  r.timer=setTimeout(()=>choose(r),BAN_SECONDS*1000+1500);};
@@ -33,14 +33,14 @@ const next=(r,keep,hp)=>{r.live=true;to(r,'round',{fighters:[r.picks[0][r.i[0]],
 io.on('connection',s=>{
  const id=s.id,me=()=>users.get(id);
  const on=(e,f)=>s.on(e,d=>{if(e==='hello'||me())f(d||{});});
- on('hello',d=>{users.set(id,{room:null,...me(),name:str(d.name,'Jugador'),avatar:str(d.avatar,'Goku'),points:Math.max(0,+d.points||0),title:String(d.title||'').slice(0,30)});
-  const u=me();if(d.pid){board.set(String(d.pid).slice(0,20),{name:u.name,avatar:u.avatar,title:u.title,points:u.points});}list();});
+ on('hello',d=>{users.set(id,{room:null,...me(),name:str(d.name,'Jugador'),avatar:str(d.avatar,'Goku'),points:Math.max(0,+d.points||0),fx:String(d.fx||'').slice(0,10),title:String(d.title||'').slice(0,30)});
+  const u=me();if(d.pid){board.set(String(d.pid).slice(0,20),{name:u.name,avatar:u.avatar,title:u.title,points:u.points,fx:u.fx});}list();});
  on('top',()=>s.emit('top',[...board.values()].sort((a,b)=>b.points-a.points).slice(0,50)));
  on('unqueue',()=>unqueue(id));
  on('rank',d=>{leave(id);const w={id,hero:str(d.hero,'Goku'),ban:str(d.ban,''),rank:+d.rank||0};
   const o=waiting.find(o=>o.id!==id&&o.rank===w.rank&&users.get(o.id)&&!users.get(o.id).room);
   if(!o)return waiting.push(w);unqueue(o.id);const r={p:[o.id,id],mode:'rank',need:w.rank>=9?2:1,score:[0,0]};
-  r.p.forEach((x,you)=>{users.get(x).room=r;io.to(x).emit('ranked',{you,players:r.p.map(y=>({name:users.get(y).name,avatar:users.get(y).avatar}))});});if(w.rank>=6)ask(r);else{r.picks=[[o.hero],[w.hero]];start(r);}list();});
+  r.p.forEach((x,you)=>{users.get(x).room=r;io.to(x).emit('ranked',{you,players:names(r)});});if(w.rank>=6)ask(r);else{r.picks=[[o.hero],[w.hero]];start(r);}list();});
  on('leave',()=>leave(id));
  on('create',d=>{leave(id);const c=Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,'X');codes.set(c,{id,mode:d.mode==='2v2'?'2v2':'1v1'});s.emit('code',c);});
  on('join',d=>{const h=codes.get(d.code);if(!h||h.id===id)return s.emit('err','Esa sala no existe.');if(h.mode==='2v2'&&!d.two)return s.emit('err','Necesitas al menos 2 personajes.');if(!pair(h.id,id,h.mode))s.emit('err','No se pudo entrar.');});
