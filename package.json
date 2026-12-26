@@ -1,0 +1,1 @@
+{"name":"anime-balls-online","version":"1.0.0","private":true,"scripts":{"start":"node server.js"},"dependencies":{"socket.io":"^4.8.1","socket.io-client":"^4.8.1"},"engines":{"node":">=18"}}
