@@ -9,6 +9,8 @@ const manifest=JSON.stringify({id:'/',name:'Anime Balls Battle Arena',short_name
  icons:[192,512].flatMap(s=>['any','maskable'].map(purpose=>({src:'/icon-'+s+'.png',sizes:s+'x'+s,type:'image/png',purpose})))});
 const server=http.createServer((req,res)=>{const url=req.url.split('?')[0];
  const send=(type,body,extra)=>{res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache',...extra});res.end(body);};
+ // Página ligera para PWABuilder
+ if(url==='/app')return send('text/html; charset=utf-8','<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anime Balls</title>'+HEAD+'</head><body style="background:#111827;color:#fff;font-family:sans-serif;text-align:center;padding-top:30vh"><h1>Anime Balls</h1><a href="/" style="color:#14b8a6;font-size:24px">Jugar</a></body></html>');
  if(url==='/manifest.json')return send('application/manifest+json',manifest);
  if(icons[url])return send('image/png',icons[url]);
  if(url==='/sw.js')return send('text/javascript',"self.addEventListener('fetch',()=>{});");
@@ -23,7 +25,7 @@ const list=()=>io.emit('players',[...users].map(([id,u])=>({id,name:u.name,avata
 const to=(r,e,d)=>r.p.forEach(id=>io.to(id).emit(e,d));
 // Tiempos en segundos
 const BAN_SECONDS=15, PICK_SECONDS=15;
-const ALL=['Goku','Luffy','Gojo','Hanami','Naruto','Yuji','Sukuna','Mahoraga','Naoya','Mahito'];
+const ALL=['Goku','Luffy','Gojo','Hanami','Naruto','Yuji','Sukuna','Mahoraga','Naoya','Mahito','Saitama'];
 const size=r=>r.mode==='2v2'?2:1;
 const stop=r=>{clearTimeout(r.timer);r.timer=null;};
 // Si el bloqueo te deja sin personajes suficientes, se habilitan los tuyos
