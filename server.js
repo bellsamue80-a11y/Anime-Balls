@@ -21,7 +21,14 @@ const server=http.createServer((req,res)=>{const url=req.url.split('?')[0];
 const io=new Server(server,{maxHttpBufferSize:2e6});
 const users=new Map(),codes=new Map();let waiting=[];const board=new Map();
 const str=(v,d)=>String(v||d).slice(0,14);
-const list=()=>io.emit('players',[...users].map(([id,u])=>({id,name:u.name,avatar:u.avatar,points:u.points,busy:!!u.room})));
+// Jugadores guardados: en Upstash (permanente) o, sin configurar, en un archivo temporal
+const DB=process.env.UPSTASH_REDIS_REST_URL,KEY=process.env.UPSTASH_REDIS_REST_TOKEN,FILE=path.join(__dirname,'players.json');
+const db=async cmd=>{const r=await fetch(DB,{method:'POST',headers:{Authorization:'Bearer '+KEY},body:JSON.stringify(cmd)});const j=await r.json();if(j.error)throw new Error(j.error);return j.result;};
+const save=pid=>{if(DB)db(['HSET','abba_players',pid,JSON.stringify(board.get(pid))]).catch(e=>console.error('No se guardó:',e.message));else fs.writeFile(FILE,JSON.stringify([...board]),()=>{});};
+const load=async()=>{try{if(DB){const a=await db(['HGETALL','abba_players'])||[];for(let i=0;i<a.length;i+=2)if(!board.has(a[i]))board.set(a[i],JSON.parse(a[i+1]));}
+ else for(const [k,v] of JSON.parse(fs.readFileSync(FILE)))board.set(k,v);console.log('Jugadores guardados:',board.size);}catch(e){if(DB){console.error('Base de datos:',e.message);setTimeout(load,10000);}}};
+const list=()=>{const on=new Set([...users.values()].map(u=>u.pid));io.emit('players',[...[...users].map(([id,u])=>({id,name:u.name,avatar:u.avatar,points:u.points,busy:!!u.room})),
+ ...[...board].filter(([pid])=>!on.has(pid)).map(([,u])=>({id:null,off:true,name:u.name,avatar:u.avatar,points:u.points}))]);};
 const to=(r,e,d)=>r.p.forEach(id=>io.to(id).emit(e,d));
 // Tiempos en segundos
 const BAN_SECONDS=15, PICK_SECONDS=15;
@@ -47,7 +54,7 @@ io.on('connection',s=>{
  const id=s.id,me=()=>users.get(id);
  const on=(e,f)=>s.on(e,d=>{if(e==='hello'||me())f(d||{});});
  on('hello',d=>{users.set(id,{room:null,...me(),name:str(d.name,'Jugador'),avatar:str(d.avatar,'Goku'),points:Math.max(0,+d.points||0),fx:String(d.fx||'').slice(0,10),title:String(d.title||'').slice(0,30)});
-  const u=me();if(d.pid){board.set(String(d.pid).slice(0,20),{name:u.name,avatar:u.avatar,title:u.title,points:u.points,fx:u.fx});}list();});
+  const u=me();if(d.pid){board.set(String(d.pid).slice(0,20),{name:u.name,avatar:u.avatar,title:u.title,points:u.points,fx:u.fx});u.pid=String(d.pid).slice(0,20);save(u.pid);}list();});
  on('top',()=>s.emit('top',[...board.values()].sort((a,b)=>b.points-a.points).slice(0,50)));
  on('unqueue',()=>unqueue(id));
  on('rank',d=>{leave(id);const w={id,hero:str(d.hero,'Goku'),ban:str(d.ban,''),rank:+d.rank||0};
@@ -64,6 +71,7 @@ io.on('connection',s=>{
   if(r.bans[0]!==undefined&&r.bans[1]!==undefined)choose(r);});
  on('picks',d=>{const r=me().room;if(!r||r.phase!=='pick')return;const i=r.p.indexOf(id),n=size(r),ok=allowed(r,i),l=Array.isArray(d.list)?d.list.slice(0,n):[];
   if(l.length!==n||new Set(l).size!==n||!l.every(x=>ok.includes(x)))return;r.picks[i]=l;if(r.picks[0]&&r.picks[1])start(r);});
+ on('aim',d=>{const r=me().room;if(r&&r.live&&r.p[1]===id)io.to(r.p[0]).emit('aim',{x:+d.x||0,y:+d.y||0});});
  on('state',d=>{const r=me().room;if(r&&r.live&&r.p[0]===id)io.to(r.p[1]).volatile.emit('state',d);});
  on('round-over',d=>{const r=me().room;if(!r||!r.live||r.p[0]!==id)return;r.live=false;const lose=d.loser===0?0:1,win=1-lose;let end=true,keep=null;
   if(r.mode==='2v2'&&r.i[lose]<1){r.i[lose]++;keep=win;end=false;}
@@ -74,4 +82,5 @@ io.on('connection',s=>{
  on('rematch',()=>{const r=me().room;if(!r||r.phase!=='end')return;r.again[r.p.indexOf(id)]=true;if(r.again[0]&&r.again[1])ask(r);});
  s.on('disconnect',()=>{leave(id);users.delete(id);list();});
 });
+load();
 server.listen(process.env.PORT||3000,()=>console.log('Juego online listo'));
