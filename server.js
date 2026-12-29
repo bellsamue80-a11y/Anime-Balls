@@ -1,72 +1,86 @@
-const http=require('http'),fs=require('fs'),path=require('path'),{Server}=require('socket.io');
-const GAME=path.join(__dirname,'index_html.gz');
-const web=http.createServer((req,res)=>{const url=req.url.split('?')[0];
+const http=require('http'),fs=require('fs'),path=require('path'),zlib=require('zlib'),{Server}=require('socket.io');
+// App instalable (manifest, iconos y service worker)
+const HEAD='<link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#111827"><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js")</script>';
+const raw=zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'index.html.gz')));
+let at=raw.indexOf('</head>');if(at<0)at=raw.indexOf('<body');if(at<0)at=0;
+const html=Buffer.concat([raw.subarray(0,at),Buffer.from(HEAD),raw.subarray(at)]),page=zlib.gzipSync(html);
+const icons={'/icon-192.png':Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAMAAABlApw1AAAAwFBMVEX///////7+///+/v79/f38/Pz7+/v/zCT/yiT/yCT+wyT8vyT7vyT+vx/u7/DfxoFBw5UUxK8UwK0KxLb6viT4vST3vCSeulwUu6kUuKYUuKUIuK3RoyuSkY2UdiV4eX0YtqMUt6UUtqQUtaQItqwTqJocfnlcUzscU1YxMzQWKzYXHCgSHCoUGicRGikSGScSGCcRGCgRGCcRGCYQGCgRFiUNFSYSESIJEicGECgRDh8HDh0DDiYFCxkBCx4CCBf6e1LMAAAMKklEQVR42u2ca3uiyBKA3cULENeMLLA4B3GQEeQmiZGLguP//1enupGLXAwakz3znK5PTjLJUy9V1VXVVKW3/c2lRwAIAAEgAASAABAAAkAACAABIAAEgAAQAAJAAAgAASAABIAAEAACQAAIAAEgAASAABAAAkAACAABIAAEgAAQgP8PAO91U5ZX77cCAOV9/3A4hKnAJ98HiN8E4HXzCio71nq91lOBT5YDEJvNbwAAz/4QWmt9pU2nUy4V+KSt9LUVAsPr/zbAZhMeQHt1OpUkTdOWqcAHSQIIfe0cwqsInovF+5cAXpH6+mrKzbSlqs7KoqrL5YybrnQLELxm1b2tFyVYIi/99xcDgPNYujSVtOWsWZaaNJ0Bgr+paY9Uj7zANLCYkbdP9sGHGHq3P/6Do3NTVVNn7aJqs6mkv4abqvaRaSiyLIs0A0KLsqwohrlPgOHliwA228Na49Tl7D3RZtxqfcgPJM/dIe1lkRkxLPMkYGHh44gVZcSwdb8EYHPY6Jz0vvoYgZP08GwEUN8G7UeguijwPD/GAh8EkWfBFIph34lwG4BzsFbTq85zEQvqFCLBAfU9pD7NPIHy45oABDDIxjZx3U8GAP1nnDbrLtp0BQRuEhjyiBWatM8YBHYkG/u9+6kASH/pFv2RGwHBHqvfqn3GwI4UM/G8zwPA+i9nt4kmrSxlxIjvqJ8i0KwBh+pnAWzu0X/24+ePf/4ShHEnEfiR8hK5u08B2ISt+kMNUZJlOcZ//OebCPqLNYFDlOcbjMDIZmLvPgFg4ztas/+rKqriCuFmalV/dlQVGjIZy47rcS0yIhB8hgV8vfn8USVJvxRNUgv9hb+EMQP5tiYoHz/RNMtXGFKC3aMBNof1tO38WYcXAqniTICfP88zSpDsaxJsbBvVFSw9vowQgQWC7nHQ6xrA0xb/n+oHJz79OmXyC1g5tdAfvHq/C481ieM4ivZ721DGTJ2ge0LoBuC1OdDsu2SFgbEoif22wSbA/sOPxZGS+OaiJlCLWsExDqK9KdN1gsh9JEC7Ay251VtgDXslMeJQB3N9n/2Qwf/HAq3sj/Negwwnk7lhH9+iQGEqcUDLwUMB3pyVpLbUCuvw16I3LGQw/+Vb2IH+QfqnAIthRQaDfkoxmVuxkygVGyCz2Y8DuBbBmuXHz9Qgf6xUb2IG/orL9D8D9IZ1C1AUxpgYsb2XL+OAF8ZGxzDoAuC3GmDJ6WFkDkHtXAa9xa9wzc1+QABfB0gphr2hEQem+HThRRD6wdZ7EMAVAyy5dXia9wYljQZ/TiLfyg1QA+gPsPRLxBPTrzkR/FjiPgjgNdS55jNUlVaOv5v0+pfP1IxC/dtf/Hh81QL5Dw1782NkVouKsWgG3kMAoAhSZ2pbEghjo+xA+InOT+E6M0ANYPI8wVIQUNTEClyZ5Wtx7D4GoN2DVEgCx9yDqOzJTtzAzvWpApgnSGFxaJvPOTgFR29U9aGuJuh9xIO41UtgVTwIERjxXqHFFoDAjlAlEcfP2Q8OqcVxr4zE8T1Hae99/a3W+580CfSz83OY+1DJp2sA8caELGw7R4OiiiDYVy0A+Vh2OxxEvQ4exC2vJIHMgyjKONsCUKxgl53sDQDQYDKyjWxHZcTx3mCqXY8wMjpEQe8jZUQpCYDnQzQMzz6EXOLsQ80ANGtHOQC2gFG1ABQUyiMA2kMAJQHwoEGmxCnziUHvGaUmlm8BQL2A8hrkCXDQa4qBMc+KdvDygDzQkoZxEggmmQf1jdjJfWhohtmx0hTESOzToji+Gk4hnI47+ND7FoDCRm1PAhT1x9mDfOeU+dAA+wQjtB+j8fFkTM4G61OTTencvTEV9N4/hFqTwNr/VVL5ZMeZDwHONlOpCrBIL6YX8yxxQDW0QLgNLT4rf9yFWmMYOgF4blkcgtPEzvZtkp+pOBUI16vRc20EZ9CmWo5mAO83x+8DWM0xrJWTADzywPPtvK5LU0GjBfqDPgiUc1RGMQ+8RgN0C4Le3WlgiZIAlSm8OLmWE5uDNCRwKnjFT/V6OQ3+vz7ZO7vJAAjA/DQASAJ+YJ49CB07sa9Dd5wdSudU8C4A9edkbh7dyBDH/GdZwGoBKCUBKOlj6CPLX6HmuEtpcKGzFCXscBG7SaMPdTmG7gxiSAIWSgL9Uhf2t+7H5jDzoaEZRMgxWi1w7mmQE85jO2nIAw8BQMdoQyLDScDMAxG09df62nmJJrlRFml5UOsHMskbAnyO1prKRwG0JDK13EtC6RDZjn8IbTte5EEw8QMbyol6KeG9vb15trnI63CqPzGDfYMJHgKw9RpKCVxG2LkHUUZ+MZdXaFCd4q6goRbCpUR0hEK236tl7sdboKmYO/eSWSfTnxdSqpGPkcHyYkM/gMTbFTEEh+lblFV/jwZoiWLLP17eRtR79omNOt0GABlOHFE2d/mXURBFDdXQYwDCdS0GLpIAftzFnRtVEKRdQQMAaMqPlChe5FEApceunswekQcgiOvV3LmXvGaAtM8KTKGpoRmLokjLJQBoo4+RTH8KAJigGgSqBL1kfmC2Cb5kjGSWqQGII3rEiEZ0zJ8BAgjqFuDZ9+/Z77lWSZPAMOvJqaoUl4zobKkDpIMegX18Lp5BkwvxqK1/wLWKX01lKAn8mr9jAFxgBJAKRrWODL+hiQJoybJH0BzEPCO/fzPU5W604kM4CTjFddBwUpHz1/+gBiakggqABcnieDrGvjnvZ8Y6H6PVVPyQjqzBh7SLJAAHiGNdiFmUSCgVVADyfFGqjobNiQxieP8IAEC4SMbfpVISwCVDUHrHF2zzEoNCqcATlaS5nB5QeYE6Mf16KYEasofcSlRMAL2kf3EpdbKdstjFdS+6ZEyUS4BzyhgU9XRbMfege6Hz1UqRzC6SAEX1zTjU1VUmWjk+0iu3qy84rpTTAm08CuDCBBJ+q1R4UOBbK07KZDbFZeowTwWRbezaAP6E3hg3NHZDQyN0OYM6vycO9YwgvVCcZJVDH70M4JZqJmmEFy/zFifbdk61l3yFEw2hpbQTs95SdnxB0BXAysJ4mSaBXNDrmNIpi89Yf5J/exJ4O3Rb0VzwTZ4XZnzYJEa9EsUXiw+zAHais5bozfYir54XOM9VmuXIKMpry3/dxKV/Fz+5MEwrPgZBYisse1cvcMuwB2oLtLOCB6c0WeAUaJmLodmDXNzA3XnhqS5o2iCK9pGpiHR98qarAboD+HASaed2/tA421FcOeLvn4c6kgDO0YZhD1RMbGxTkUWaFe67Ubl54CknQHPqmejVnl+dSWiQXTeyuRqGbRq3wRM3IkszT03TdAIt77tNz900cpYRXAw41TpmdYYmoP7+dp5tYgWeGTUJzbDQ8zcOA/J853GP24b+zgTLtgmz0gwaetWNh8tAwYaRMzx1xreNAooj45GzEjWCTvL9Z/6u+FbpegLdM/i6mnYlSOfl7tIfvQL0PgMARbI+XS67Tlx+E1nhPv2jB09slQj8tcR1mp5WNe7nWmSE+/TffRLAdgM5GWo37X31JW5lnUyRFW/Un77l+d+zweGEvq5NZ1etgHY4tHUYoiqNuYWAF0e36X/XCsr2YAGCtFw2M6jLJTddrZ3D62YLBDLD8531HzM36n/fFhPeollBDltqtSUgbSlNOaQ+3qDZuVGg0OOORhCfGOXW6e/71rBeAWGz1lfclJPw/pWWLmOpEnwFKg2/2CRzt4kxpruMfwvCSDRunr+/dxEO3ONwcIBhlW7A4alpTlqt0BLZwSttkXne3lRGzHsIgsAwirm/eRnoA7uUaJnv4Dtrq1hFtPCXqquIbrRHCyj8tQ0OnmFkI4k+d4OjwQyb7duhLG+AVfcBFy+hsHTjFgoUbgJ8Cy+g3LFP9uF9Yu9iHbftf7lesoPOhaHZMV4dyFdnBPGJHTGyYkZ3rQB94UK0+7JPbEMRWSij6bQD5qEboEe8jHawIu9r9sg+hOAGSYJH7qGRGT89jVk0N2SYbpLsXPfe3/qlK+me6+720F8CBhYbPibR7mt3KT/OABKkLyoDvJP78qFf+O/8UQDvLA/4VeTPMhAAAkAACAABIAAEgAAQAAJAAAgAASAABIAAEAACQAAIAAEgAASAABAAAkAACAABIAAEgAAQAAJAAAgAASAAv4n8F6ghioO18rFLAAAAAElFTkSuQmCC','base64'),'/icon-512.png':Buffer.from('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','base64')};
+const manifest=JSON.stringify({id:'/',name:'Anime Balls Battle Arena',short_name:'Anime Balls',description:'Batallas de bolas en línea',lang:'es',start_url:'/',scope:'/',display:'standalone',orientation:'any',background_color:'#111827',theme_color:'#111827',
+ icons:[192,512].flatMap(s=>['any','maskable'].map(purpose=>({src:'/icon-'+s+'.png',sizes:s+'x'+s,type:'image/png',purpose})))});
+const server=http.createServer((req,res)=>{const url=req.url.split('?')[0];
+ const send=(type,body,extra)=>{res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache',...extra});res.end(body);};
+ // Página ligera para PWABuilder
+ if(url==='/app')return send('text/html; charset=utf-8','<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anime Balls</title>'+HEAD+'</head><body style="background:#111827;color:#fff;font-family:sans-serif;text-align:center;padding-top:30vh"><h1>Anime Balls</h1><a href="/" style="color:#14b8a6;font-size:24px">Jugar</a></body></html>');
+ if(url==='/manifest.json')return send('application/manifest+json',manifest);
+ if(icons[url])return send('image/png',icons[url]);
+ if(url==='/sw.js')return send('text/javascript',"self.addEventListener('fetch',()=>{});");
+ if(url==='/.well-known/assetlinks.json'){const f=path.join(__dirname,'assetlinks.json');if(fs.existsSync(f))return send('application/json',fs.readFileSync(f));}
  if(url!=='/'&&url!=='/index.html'){res.writeHead(404);return res.end();}
- res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Encoding':'gzip','Cache-Control':'no-cache'});
- fs.createReadStream(GAME).pipe(res);});
-const io=new Server(web,{maxHttpBufferSize:4e6});
-const queue=[],codes=new Map(),top=new Map();
-const txt=(v,n)=>String(v??'').slice(0,n);
-const pub=s=>s.data.p;
-const list=()=>[...io.sockets.sockets.values()].filter(pub).map(s=>({id:s.id,name:pub(s).name,avatar:pub(s).avatar,points:pub(s).points,busy:!!s.data.room,off:false}));
-const refresh=()=>io.emit('players',list());
-function drop(s){ // sale de colas, salas e invitaciones
- const q=queue.indexOf(s);if(q>=0)queue.splice(q,1);
- codes.delete(s.data.code);s.data.code=null;s.data.invite=null;
- const r=s.data.room;if(!r)return;clearTimeout(r.timer);
- for(const o of r.s){o.data.room=null;if(o!==s)o.emit('left');}
-}
-function makeRoom(a,b,mode){drop(a);drop(b);const r={s:[a,b],mode};a.data.room=b.data.room=r;refresh();return r;}
-const info=r=>r.s.map(pub);
-const later=(r,ms,fn)=>{clearTimeout(r.timer);r.timer=setTimeout(fn,ms);};
-function ban(r){r.phase='ban';r.score=[0,0];r.bans=[null,null];r.prev=[[],[]];r.again=[];
- r.s.forEach((s,i)=>s.emit('ban',{you:i,mode:r.mode,players:info(r),secs:20}));
- later(r,25000,()=>pick(r));}
-function pick(r){r.phase='pick';r.picks=[null,null];const banned=r.bans.map(b=>b&&b.name).filter(Boolean);
- r.allowed=r.bans.map(b=>{const a=((b&&b.owned)||['Goku']).filter(n=>!banned.includes(n));return a.length?a:['Goku'];});
- r.s.forEach((s,i)=>s.emit('pick',{you:i,mode:r.mode,players:info(r),secs:20,allowed:r.allowed[i],banned,score:r.score,need:r.mode==='2v2'?1:2,prev:r.prev[i]}));
- later(r,25000,()=>begin(r));}
-function begin(r){const n=r.mode==='2v2'?2:1;
- r.prev=r.allowed.map((a,i)=>{const sel=(r.picks[i]||[]).filter(x=>a.includes(x)).slice(0,n);while(sel.length<n)sel.push(a[sel.length%a.length]);return sel;});
- r.index=[0,0];round(r,null,0);}
-function round(r,keep,hp){r.phase='fight';clearTimeout(r.timer);
- const fighters=r.prev.map((p,i)=>p[r.index[i]]);
- r.s.forEach(s=>s.emit('round',{fighters,score:r.score,keep,hp}));}
-function finish(r,winner){r.phase='over';r.s.forEach(s=>s.emit('over',{winner,score:r.score}));
- if(r.mode==='rank'){for(const s of r.s)s.data.room=null;refresh();}}
+ const gz=/gzip/.test(req.headers['accept-encoding']||'');
+ send('text/html; charset=utf-8',gz?page:html,gz?{'Content-Encoding':'gzip'}:{});});
+const io=new Server(server,{maxHttpBufferSize:2e6});
+const users=new Map(),codes=new Map();let waiting=[];const board=new Map();
+const str=(v,d)=>String(v||d).slice(0,14);
+// Jugadores guardados: en Upstash (permanente) o, sin configurar, en un archivo temporal
+const DB=process.env.UPSTASH_REDIS_REST_URL,KEY=process.env.UPSTASH_REDIS_REST_TOKEN,FILE=path.join(__dirname,'players.json');
+const db=async cmd=>{const r=await fetch(DB,{method:'POST',headers:{Authorization:'Bearer '+KEY},body:JSON.stringify(cmd)});const j=await r.json();if(j.error)throw new Error(j.error);return j.result;};
+const save=pid=>{if(DB)db(['HSET','abba_players',pid,JSON.stringify(board.get(pid))]).catch(e=>console.error('No se guardó:',e.message));else fs.writeFile(FILE,JSON.stringify([...board]),()=>{});};
+const load=async()=>{try{if(DB){const a=await db(['HGETALL','abba_players'])||[];for(let i=0;i<a.length;i+=2)if(!board.has(a[i]))board.set(a[i],JSON.parse(a[i+1]));}
+ else for(const [k,v] of JSON.parse(fs.readFileSync(FILE)))board.set(k,v);console.log('Jugadores guardados:',board.size);}catch(e){if(DB){console.error('Base de datos:',e.message);setTimeout(load,10000);}}};
+const list=()=>{const on=new Set([...users.values()].map(u=>u.pid));io.emit('players',[...[...users].map(([id,u])=>({id,name:u.name,avatar:u.avatar,points:u.points,busy:!!u.room})),
+ ...[...board].filter(([pid])=>!on.has(pid)).map(([,u])=>({id:null,off:true,name:u.name,avatar:u.avatar,points:u.points}))]);};
+const to=(r,e,d)=>r.p.forEach(id=>io.to(id).emit(e,d));
+// Tiempos en segundos
+const BAN_SECONDS=15, PICK_SECONDS=15;
+const ALL=['Goku','Luffy','Gojo','Hanami','Naruto','Yuji','Sukuna','Mahoraga','Naoya','Mahito','Saitama'];
+const size=r=>r.mode==='2v2'?2:1;
+const stop=r=>{clearTimeout(r.timer);r.timer=null;};
+// Si el bloqueo te deja sin personajes suficientes, se habilitan los tuyos
+const allowed=(r,i)=>{const l=r.owned[i].filter(n=>!r.banned.includes(n));for(const n of r.owned[i]){if(l.length>=size(r))break;if(!l.includes(n))l.push(n);}return l;};
+const names=r=>r.p.map(x=>({name:users.get(x).name,avatar:users.get(x).avatar,fx:users.get(x).fx}));
+const ask=r=>{stop(r);Object.assign(r,{phase:'ban',live:false,again:[false,false],bans:[undefined,undefined],owned:[['Goku'],['Goku']],prev:[[],[]],score:[0,0],banned:[]});
+ r.p.forEach((id,you)=>io.to(id).emit('ban',{you,mode:r.mode,players:names(r),secs:BAN_SECONDS}));
+ r.timer=setTimeout(()=>choose(r),BAN_SECONDS*1000+1500);};
+const choose=r=>{stop(r);if(r.phase==='ban')r.banned=[...new Set(r.bans.filter(Boolean))];r.phase='pick';r.live=false;r.picks=[null,null];
+ r.p.forEach((id,you)=>io.to(id).emit('pick',{you,mode:r.mode,players:names(r),banned:r.banned,allowed:allowed(r,you),prev:r.prev[you],score:r.score,need:r.need,secs:PICK_SECONDS}));
+ r.timer=setTimeout(()=>{for(const i of [0,1])if(!r.picks[i])r.picks[i]=[...new Set([...r.prev[i],...allowed(r,i)])].filter(n=>allowed(r,i).includes(n)).slice(0,size(r));start(r);},PICK_SECONDS*1000+1500);};
+const start=r=>{stop(r);r.phase='fight';r.prev=r.picks.map(p=>[...p]);r.i=[0,0];next(r,null,0);};
+const pair=(a,b,mode)=>{const A=users.get(a),B=users.get(b);if(!A||!B||A.room||B.room||a===b)return false;leave(a);leave(b);const r={p:[a,b],mode,need:2};A.room=B.room=r;ask(r);list();return true;};
+const unqueue=id=>{waiting=waiting.filter(w=>w.id!==id);};
+function leave(id){unqueue(id);for(const [c,h] of codes)if(h.id===id)codes.delete(c);
+ const u=users.get(id),r=u&&u.room;if(!r)return;stop(r);if(r.mode==='rank'){if(!r.ended){r.ended=true;r.p.forEach((x,i)=>{if(x!==id)io.to(x).emit('over',{winner:i,score:r.score});});}r.p.forEach(x=>{const o=users.get(x);if(o)o.room=null;});return list();}for(const x of r.p){const o=users.get(x);if(o)o.room=null;if(x!==id)io.to(x).emit('left');}list();}
+const next=(r,keep,hp)=>{r.live=true;to(r,'round',{fighters:[r.picks[0][r.i[0]],r.picks[1][r.i[1]]],keep,hp,score:r.score});};
 io.on('connection',s=>{
- s.on('hello',d=>{if(!d)return;const p={name:txt(d.name,14)||'Jugador',avatar:txt(d.avatar,40),points:Math.max(0,+d.points||0),title:txt(d.title,40),fx:txt(d.fx,40)};
-  s.data.p=p;top.set(txt(d.pid,60)||s.id,p);refresh();});
- s.on('create',d=>{if(!pub(s))return;drop(s);let c;do c=Math.random().toString(36).slice(2,7).toUpperCase();while(codes.has(c));
-  codes.set(c,{s,mode:d&&d.mode==='2v2'?'2v2':'1v1'});s.data.code=c;s.emit('code',c);});
- s.on('join',d=>{const h=d&&codes.get(d.code);if(!pub(s))return;
-  if(!h||h.s===s)return s.emit('err','Código no encontrado.');
-  if(h.mode==='2v2'&&!d.two)return s.emit('err','Necesitas 2 personajes para 2 contra 2.');
-  ban(makeRoom(h.s,s,h.mode));});
- s.on('invite',d=>{const o=d&&io.sockets.sockets.get(d.to);if(!o||o===s||!pub(s)||o.data.room)return;
-  s.data.invite={to:o.id,mode:d.mode==='2v2'?'2v2':'1v1'};o.emit('invited',{from:s.id,name:pub(s).name,mode:s.data.invite.mode});});
- s.on('accept',d=>{const o=d&&io.sockets.sockets.get(d.from),v=o&&o.data.invite;
-  if(!v||v.to!==s.id||o.data.room||!pub(s))return s.emit('err','La invitación ya no está disponible.');ban(makeRoom(o,s,v.mode));});
- s.on('rank',d=>{if(!pub(s)||!d)return;drop(s);s.data.hero=txt(d.hero,20)||'Goku';
-  const o=queue.shift();if(!o){queue.push(s);return;}
-  const r=makeRoom(o,s,'rank');r.score=[0,0];r.prev=[[o.data.hero],[s.data.hero]];r.index=[0,0];
-  r.s.forEach((x,i)=>x.emit('ranked',{you:i,players:info(r)}));later(r,2500,()=>round(r,null,0));});
- s.on('unqueue',()=>{const q=queue.indexOf(s);if(q>=0)queue.splice(q,1);});
- const side=()=>{const r=s.data.room;return r?[r,r.s.indexOf(s)]:[null,-1];};
- s.on('ban',d=>{const[r,i]=side();if(!r||r.phase!=='ban'||!d)return;
-  r.bans[i]={name:d.name,owned:Array.isArray(d.owned)?d.owned.slice(0,20):['Goku']};if(r.bans[0]&&r.bans[1])pick(r);});
- s.on('picks',d=>{const[r,i]=side();if(!r||r.phase!=='pick'||!d||!Array.isArray(d.list))return;
-  r.picks[i]=d.list.slice(0,2);if(r.picks[0]&&r.picks[1])begin(r);});
- s.on('aim',d=>{const[r,i]=side();if(r)r.s[1-i].emit('aim',d);});
- s.on('state',d=>{const[r,i]=side();if(r&&i===0)r.s[1].volatile.emit('state',d);});
- s.on('round-over',d=>{const[r,i]=side();if(!r||i!==0||r.phase!=='fight'||!d)return;
-  const loser=d.loser?1:0,w=1-loser;r.phase='wait';r.score[w]++;
-  if(r.mode==='rank')return finish(r,w);
-  if(r.mode==='2v2'){if(++r.index[loser]>=2)return finish(r,w);return later(r,2500,()=>round(r,w,+d.hp||1));}
-  if(r.score[w]>=2)return finish(r,w);later(r,2500,()=>pick(r));});
- s.on('rematch',()=>{const[r,i]=side();if(!r||r.phase!=='over')return;r.again[i]=true;if(r.again[0]&&r.again[1])ban(r);});
- s.on('top',()=>s.emit('top',[...top.values()].sort((a,b)=>b.points-a.points).slice(0,50)));
- s.on('leave',()=>{drop(s);refresh();});
- s.on('disconnect',()=>{drop(s);refresh();});
+ const id=s.id,me=()=>users.get(id);
+ const on=(e,f)=>s.on(e,d=>{if(e==='hello'||me())f(d||{});});
+ on('hello',d=>{users.set(id,{room:null,...me(),name:str(d.name,'Jugador'),avatar:str(d.avatar,'Goku'),points:Math.max(0,+d.points||0),fx:String(d.fx||'').slice(0,10),title:String(d.title||'').slice(0,30)});
+  const u=me();if(d.pid){board.set(String(d.pid).slice(0,20),{name:u.name,avatar:u.avatar,title:u.title,points:u.points,fx:u.fx});u.pid=String(d.pid).slice(0,20);save(u.pid);}list();});
+ on('top',()=>s.emit('top',[...board.values()].sort((a,b)=>b.points-a.points).slice(0,50)));
+ on('unqueue',()=>unqueue(id));
+ on('rank',d=>{leave(id);const w={id,hero:str(d.hero,'Goku'),ban:str(d.ban,''),rank:+d.rank||0};
+  const o=waiting.find(o=>o.id!==id&&o.rank===w.rank&&users.get(o.id)&&!users.get(o.id).room);
+  if(!o)return waiting.push(w);unqueue(o.id);const r={p:[o.id,id],mode:'rank',need:w.rank>=9?2:1,score:[0,0]};
+  r.p.forEach((x,you)=>{users.get(x).room=r;io.to(x).emit('ranked',{you,players:names(r)});});if(w.rank>=6)ask(r);else{r.picks=[[o.hero],[w.hero]];start(r);}list();});
+ on('leave',()=>leave(id));
+ on('create',d=>{leave(id);const c=Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,'X');codes.set(c,{id,mode:d.mode==='2v2'?'2v2':'1v1'});s.emit('code',c);});
+ on('join',d=>{const h=codes.get(d.code);if(!h||h.id===id)return s.emit('err','Esa sala no existe.');if(h.mode==='2v2'&&!d.two)return s.emit('err','Necesitas al menos 2 personajes.');if(!pair(h.id,id,h.mode))s.emit('err','No se pudo entrar.');});
+ on('invite',d=>{const t=users.get(d.to);if(!t||t.room)return;me().invited={to:d.to,mode:d.mode==='2v2'?'2v2':'1v1'};io.to(d.to).emit('invited',{from:id,name:me().name,mode:me().invited.mode});});
+ on('accept',d=>{const h=users.get(d.from);if(!h||!h.invited||h.invited.to!==id||!pair(d.from,id,h.invited.mode))s.emit('err','El reto ya no está disponible.');});
+ on('ban',d=>{const r=me().room;if(!r||r.phase!=='ban')return;const i=r.p.indexOf(id);if(r.bans[i]!==undefined)return;
+  r.bans[i]=ALL.includes(d.name)?d.name:null;const own=Array.isArray(d.owned)?ALL.filter(n=>d.owned.includes(n)):[];if(own.length)r.owned[i]=own;
+  if(r.bans[0]!==undefined&&r.bans[1]!==undefined)choose(r);});
+ on('picks',d=>{const r=me().room;if(!r||r.phase!=='pick')return;const i=r.p.indexOf(id),n=size(r),ok=allowed(r,i),l=Array.isArray(d.list)?d.list.slice(0,n):[];
+  if(l.length!==n||new Set(l).size!==n||!l.every(x=>ok.includes(x)))return;r.picks[i]=l;if(r.picks[0]&&r.picks[1])start(r);});
+ on('aim',d=>{const r=me().room;if(r&&r.live&&r.p[1]===id)io.to(r.p[0]).emit('aim',{x:+d.x||0,y:+d.y||0});});
+ on('state',d=>{const r=me().room;if(r&&r.live&&r.p[0]===id)io.to(r.p[1]).volatile.emit('state',d);});
+ on('round-over',d=>{const r=me().room;if(!r||!r.live||r.p[0]!==id)return;r.live=false;const lose=d.loser===0?0:1,win=1-lose;let end=true,keep=null;
+  if(r.mode==='2v2'&&r.i[lose]<1){r.i[lose]++;keep=win;end=false;}
+  let nueva=false;
+  if(end){r.score[win]++;end=r.score[win]>=r.need;nueva=!end;r.ended=end;}
+  if(end){r.phase='end';to(r,'over',{winner:win,score:r.score});if(r.mode==='rank')r.p.forEach(x=>{const o=users.get(x);if(o)o.room=null;});return;}
+  setTimeout(()=>{if(users.get(r.p[0])?.room===r)if(nueva)choose(r);else next(r,keep,+d.hp||1);},1500);});
+ on('rematch',()=>{const r=me().room;if(!r||r.phase!=='end')return;r.again[r.p.indexOf(id)]=true;if(r.again[0]&&r.again[1])ask(r);});
+ s.on('disconnect',()=>{leave(id);users.delete(id);list();});
 });
-const PORT=process.env.PORT||3000;web.listen(PORT,()=>console.log('Anime Balls en puerto '+PORT));
+load();
+server.listen(process.env.PORT||3000,()=>console.log('Juego online listo'));
